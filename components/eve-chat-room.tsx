@@ -20,8 +20,9 @@ type PuterAI = {
 type PuterClient = { auth: PuterAuth; ai: PuterAI }
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   interface Window {
-    puter?: PuterClient
+    puter?: any
   }
 }
 
@@ -135,7 +136,7 @@ export default function EveChatRoom() {
       } else {
         reply = chunkText(result)
         if (!reply && result && typeof result === "object") {
-          const response = result as Record<string, unknown>
+          const response = result as unknown as Record<string, unknown>
           const choices = response.choices
           if (Array.isArray(choices) && choices[0] && typeof choices[0] === "object") {
             const message = (choices[0] as Record<string, unknown>).message
