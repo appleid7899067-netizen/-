@@ -19,7 +19,7 @@ on:
         required: false
         default: false
       node_version:
-        description: "���วอร์ชัน Node"
+        description: "เวอร์ชัน Node"
         required: false
         default: "20"
 
@@ -91,9 +91,8 @@ jobs:
           set -e
           AUTH="https://x-access-token:${GH}@github.com/${REPO}.git"
           rm -rf /tmp/state
-          if git clone -q --depth 1 --branch term-state "$AUTH" /tmp/state 2>/dev/null; then
+          if git clone -q --single-branch --branch term-state "$AUTH" /tmp/state 2>/dev/null; then
             echo "branch term-state exists"
-            rm -rf /tmp/state/.git/shallow
           else
             echo "creating orphan branch term-state"
             mkdir -p /tmp/state && cd /tmp/state
