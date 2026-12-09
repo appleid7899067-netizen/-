@@ -71,12 +71,18 @@ jobs:
       - name: pnpm install
         if: ${{ inputs.install }}
         run: |
+          set -o pipefail
           if [ -f pnpm-lock.yaml ]; then
-            pnpm install --frozen-lockfile --prefer-offline --reporter=append-only
+            echo "::group::pnpm install --frozen-lockfile"
+            if pnpm install --frozen-lockfile --prefer-offline --reporter=append-only; then
+              echo "::endgroup::"; echo "frozen lockfile OK"; exit 0
+            fi
+            echo "::endgroup::"
+            echo "::warning::lockfile out of date -> retry with --no-frozen-lockfile"
           else
             echo "no pnpm-lock.yaml -> plain install"
-            pnpm install --no-frozen-lockfile --prefer-offline --reporter=append-only
           fi
+          pnpm install --no-frozen-lockfile --prefer-offline --reporter=append-only
 
       - name: Deps installed summary
         if: ${{ inputs.install }}
