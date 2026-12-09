@@ -1,0 +1,139 @@
+name: WEBTERM
+
+# เว็บเทอร์มินัล: รับคำสั่ง -> รันบน runner -> เขียนผลลง branch `term-state`
+# หน้าเว็บอ่านผลจาก branch นี้แบบ HTTP ล้วน (ไม่ต้องมี ssh)
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "คำสั่งที่จะรัน"
+        required: true
+        default: "uname -a; node -v"
+      workdir:
+        description: "โฟลเดอร์ที่รัน"
+        required: false
+        default: "."
+      install:
+        description: "pnpm install ก่อนรัน"
+        type: boolean
+        required: false
+        default: false
+      node_version:
+        description: "���วอร์ชัน Node"
+        required: false
+        default: "20"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: webterm
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  npm_config_manage_package_manager_versions: "false"
+  CI: "1"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        if: ${{ inputs.install }}
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        if: ${{ inputs.install }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: "pnpm"
+
+      - name: pnpm install
+        if: ${{ inputs.install }}
+        run: |
+          set -o pipefail
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile --prefer-offline --reporter=append-only \
+              || pnpm install --no-frozen-lockfile --prefer-offline --reporter=append-only
+          else
+            pnpm install --no-frozen-lockfile --prefer-offline --reporter=append-only
+          fi
+
+      - name: Run
+        id: run
+        working-directory: ${{ inputs.workdir }}
+        env:
+          CMD: ${{ inputs.command }}
+        run: |
+          set +e
+          bash -c "$CMD" > /tmp/out.txt 2>&1
+          echo "code=$?" >> $GITHUB_OUTPUT
+          cat /tmp/out.txt
+          echo "--- done ---"
+
+      - name: Publish result
+        if: always()
+        env:
+          GH: ${{ secrets.GITHUB_TOKEN }}
+          CMD: ${{ inputs.command }}
+          WD: ${{ inputs.workdir }}
+          CODE: ${{ steps.run.outputs.code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          AUTH="https://x-access-token:${GH}@github.com/${REPO}.git"
+          rm -rf /tmp/state
+          if git clone -q --depth 1 --branch term-state "$AUTH" /tmp/state 2>/dev/null; then
+            echo "branch term-state exists"
+            rm -rf /tmp/state/.git/shallow
+          else
+            echo "creating orphan branch term-state"
+            mkdir -p /tmp/state && cd /tmp/state
+            git init -q
+            git remote add origin "$AUTH"
+            git checkout -q --orphan term-state
+          fi
+          cd /tmp/state
+          cp /tmp/out.txt ./last-output.txt
+          python3 - <<'PY'
+          import json, os, datetime, pathlib
+          p = pathlib.Path("log.json")
+          try:
+              data = json.loads(p.read_text())
+              if not isinstance(data, list):
+                  data = []
+          except Exception:
+              data = []
+          out = pathlib.Path("/tmp/out.txt")
+          text = out.read_text(errors="replace") if out.exists() else ""
+          if len(text) > 40000:
+              text = text[:40000] + "\n... [truncated]"
+          entry = {
+              "id": os.environ.get("RUN_ID"),
+              "cmd": os.environ.get("CMD", ""),
+              "workdir": os.environ.get("WD", "."),
+              "exit": (os.environ.get("CODE") or "?").strip(),
+              "actor": os.environ.get("ACTOR"),
+              "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ"),
+              "url": os.environ.get("RUN_URL"),
+              "output": text,
+          }
+          data.insert(0, entry)
+          data = data[:60]
+          p.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+          print("entries:", len(data))
+          PY
+          git config user.name "webterm-bot"
+          git config user.email "webterm-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "webterm: ${RUN_ID} (${WD}) ${CMD}" --allow-empty
+          git push -q origin term-state
+          echo "pushed to term-state"
