@@ -1,0 +1,58 @@
+name: SHELL
+
+# "Terminal แทน SSH" - รันคำสั่งใน repo runner แล้วอ่าน log ได้จาก GitHub
+# ใช้เมื่อ: ไม่มี gh CLI / ssh ในเครื่อง แต่ต้องรันคำสั่งจริงในโปรเจกต์
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "คำสั่งที่ต้องการรัน (เช่น ls -la, node -v, du -sh .)"
+        required: true
+        default: "ls -la"
+      workdir:
+        description: "โฟลเดอร์ที่รัน"
+        required: false
+        default: "."
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shell-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  npm_config_manage_package_manager_versions: "false"
+
+jobs:
+  run:
+    name: run command
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Environment info
+        run: |
+          echo "### 🖥 Runner info" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          uname -a
+          echo "node: $(node -v 2>/dev/null || echo none)"
+          echo "pnpm: $(pnpm -v 2>/dev/null || echo none)"
+          echo "disk:"; df -h .
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          uname -a; df -h .
+
+      - name: Run command
+        working-directory: ${{ github.event.inputs.workdir }}
+        run: |
+          echo "### ▶️ ${{ github.event.inputs.command }}" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          set +e
+          bash -c "${{ github.event.inputs.command }}" 2>&1 | tee /tmp/out.txt
+          code=${PIPESTATUS[0]}
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo "exit code: $code" >> $GITHUB_STEP_SUMMARY
+          echo "exit code: $code"
+          exit $code
