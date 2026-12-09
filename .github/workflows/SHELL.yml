@@ -97,14 +97,25 @@ jobs:
       # ---------- รันคำสั่ง ----------
       - name: Run command
         working-directory: ${{ inputs.workdir }}
+        env:
+          # ส่งคำสั่งผ่าน env เพื่อไม่ให้เครื่องหมายคำพูดในคำสั่งหลุด/ตัดกัน
+          CMD: ${{ inputs.command }}
         run: |
-          echo "### ▶️ ${{ inputs.command }}" >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          {
+            echo "### ▶️ Command"
+            echo '```bash'
+            printf '%s\n' "$CMD"
+            echo '```'
+            echo "### 📤 Output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           set +e
-          bash -c "${{ inputs.command }}" 2>&1 | tee /tmp/out.txt
+          bash -c "$CMD" 2>&1 | tee /tmp/out.txt
           code=${PIPESTATUS[0]}
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          echo "exit code: $code" >> $GITHUB_STEP_SUMMARY
+          {
+            echo '```'
+            echo "exit code: $code"
+          } >> "$GITHUB_STEP_SUMMARY"
           echo "exit code: $code"
           exit $code
       -
