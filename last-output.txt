@@ -1,9 +1,9 @@
-Linux ip-10-0-143-66 7.0.0-1018-aws #19-Ubuntu SMP PREEMPT Tue Nov 10 20:30:58 UTC 2026 x86_64 GNU/Linux
-
-v24.22.3
-hello from web terminal
-README.md
-agent
-app
-components
-components.json
+=== e2e test ===
+Wed Dec  9 14:30:02 UTC 2026
+/home/runner/work/-/-
+(marketing)
+api
+auth
+eve-preview
+globals.css
+exit ok
