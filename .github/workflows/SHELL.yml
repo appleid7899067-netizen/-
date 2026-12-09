@@ -55,11 +55,11 @@ jobs:
           uname -a; df -h .
 
       # ---------- ติดตั้ง dependencies ----------
+      # ใช้เวอร์ชัน pnpm จาก package.json (packageManager) เท่านั้น
+      # ห้ามระบุ version: ที่นี่ ไม่งั้นจะ error "Multiple versions of pnpm specified"
       - name: Setup pnpm
         if: ${{ inputs.install }}
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - name: Setup Node
         if: ${{ inputs.install }}
