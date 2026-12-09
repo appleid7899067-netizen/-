@@ -5,27 +5,6 @@ import { ArrowUp, CheckCircle2, Loader2, Menu, Paperclip, Plug, ChevronDown, Log
 
 type Message = { role: "user" | "assistant"; text: string }
 
-type PuterAuth = {
-  isSignedIn: () => boolean | Promise<boolean>
-  signIn: () => Promise<unknown>
-}
-
-type PuterAI = {
-  chat: (
-    messages: { role: "user" | "assistant"; content: string }[],
-    options: { model: string; stream?: boolean },
-  ) => Promise<unknown> | AsyncIterable<unknown>
-}
-
-type PuterClient = { auth: PuterAuth; ai: PuterAI }
-
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  interface Window {
-    puter?: any
-  }
-}
-
 const DEEPSEEK_MODEL = "deepseek/deepseek-v4.1-flash"
 
 function chunkText(chunk: unknown) {
