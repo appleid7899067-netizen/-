@@ -1,5 +1,8 @@
 pmOnFail: ignore
 
+onlyBuiltDependencies:
+  - workerd
+
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
