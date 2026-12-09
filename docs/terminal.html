@@ -70,7 +70,7 @@
   <div class="card">
     <label>GitHub token</label>
     <input id="token" type="password" placeholder="ghp_... (ไม่ถูกส่งไปที่อื่นนอกจาก api.github.com)">
-    <div class="hint">ปุ่มรันจะเรียก <code>POST /actions/workflows/WEBTERM.yml/dispatches</code> โดยตรงจากเบราว์เซอร์คุณ</div>
+    <div class="hint">ปุ่มรันจะเรียก <code>POST /actions/workflows/WEBTERM.yml/dispatches</code> โดยตรงจากเบราว์เซอร์คุณ · token ยังช่วยให้อ่าน log ได้โดยไม่ติด rate limit</div>
   </div>
 
   <div class="card">
@@ -134,12 +134,31 @@ async function poll(){
   }catch(e){ setState("err","err"); }
 }
 
+// อ่าน log จาก branch term-state ผ่าน Contents API (raw.githubusercontent มี CDN cache ทำให้ข้อมูลเก่า)
+function b64utf8(s){
+  const bin=atob(s.replace(/\n/g,""));
+  const bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
 async function loadLatest(){
-  const t=Date.now();
-  const r=await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/term-state/log.json?t=${t}`);
-  if(!r.ok){ $("out").textContent="ยังไม่มีผลลัพธ์"; return; }
-  const data=await r.json();
-  render(data);
+  const h={"Accept":"application/vnd.github+json"};
+  const tk=$("token").value.trim(); if(tk) h["Authorization"]="Bearer "+tk;
+  try{
+    const r=await fetch(`${API}/repos/${OWNER}/${REPO}/contents/log.json?ref=term-state&t=${Date.now()}`,{headers:h,cache:"no-store"});
+    if(!r.ok) throw new Error("api "+r.status);
+    const j=await r.json();
+    render(JSON.parse(b64utf8(j.content)));
+    return;
+  }catch(e){
+    // fallback: raw (อาจเป็น cache เก่า)
+  }
+  try{
+    const r2=await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/term-state/log.json?t=${Date.now()}`,{cache:"no-store"});
+    if(!r2.ok){ $("out").textContent="ยังไม่มีผลลัพธ์"; return; }
+    render(await r2.json());
+  }catch(e){ $("out").textContent="โหลดผลลัพธ์ไม่ได้: "+e; }
 }
 
 function render(data){
