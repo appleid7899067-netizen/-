@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="th" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Web Terminal · appleid7899067-netizen/-</title>
+<style>
+  :root{--bg:#0b0f14;--panel:#111823;--line:#1f2a37;--fg:#e6edf3;--dim:#8b98a5;--ok:#3fb950;--err:#f85149;--accent:#2f81f7;--warn:#d29922}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#0d131b}
+  header b{font-size:15px;color:#fff}
+  .badge{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+  .badge.on{color:var(--ok);border-color:#238636}
+  main{max-width:980px;margin:0 auto;padding:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+  label{display:block;font-size:12px;color:var(--dim);margin:0 0 6px}
+  textarea,input,select{width:100%;background:#0b1117;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;outline:none}
+  textarea{min-height:70px;resize:vertical}
+  textarea:focus,input:focus{border-color:var(--accent)}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>div{flex:1 1 180px}
+  .btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}
+  pre{background:#080c11;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:60vh;white-space:pre-wrap;word-break:break-word;margin:0}
+  .meta{font-size:12px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+  .ok{color:var(--ok)}.err{color:var(--err)}.warn{color:var(--warn)}
+  .hist{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto}
+  .hist button{text-align:left;background:#0b1117;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:8px;font:inherit;font-size:12px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hist button:hover{border-color:var(--accent)}
+  a{color:var(--accent)}
+  details summary{cursor:pointer;color:var(--dim);font-size:12px}
+  .hint{font-size:12px;color:var(--dim);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <b>🖥 Web Terminal</b>
+  <span class="badge" id="repo">appleid7899067-netizen/-</span>
+  <span class="badge" id="runner">GitHub Actions runner</span>
+  <span class="badge" id="state">idle</span>
+</header>
+
+<main>
+  <div class="card">
+    <label>คำสั่ง (bash)</label>
+    <textarea id="cmd" placeholder="uname -a; node -v; ls -la">node -v; pnpm -v; ls -la</textarea>
+    <div class="row" style="margin-top:10px">
+      <div>
+        <label>โฟลเดอร์</label>
+        <input id="wd" value=".">
+      </div>
+      <div>
+        <label>Node</label>
+        <select id="node"><option>20</option><option>22</option><option>24</option></select>
+      </div>
+      <div>
+        <label>ติดตั้ง deps</label>
+        <select id="install"><option value="false">ไม่ติดตั้ง (เร็ว)</option><option value="true">pnpm install ก่อน</option></select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="run">▶ รันคำสั่ง</button>
+      <button class="btn ghost" id="refresh">⟳ รีเฟรชผล</button>
+    </div>
+    <div class="hint" id="hint">ต้องใส่ GitHub token (PAT ที่มีสิทธิ์ Actions: write) — เก็บไว้ใน localStorage ของเบราว์เซอร์คุณเท่านั้น</div>
+  </div>
+
+  <div class="card">
+    <label>GitHub token</label>
+    <input id="token" type="password" placeholder="ghp_... (ไม่ถูกส่งไปที่อื่นนอกจาก api.github.com)">
+    <div class="hint">ปุ่มรันจะเรียก <code>POST /actions/workflows/WEBTERM.yml/dispatches</code> โดยตรงจากเบราว์เซอร์คุณ</div>
+  </div>
+
+  <div class="card">
+    <label>ผลลัพธ์ล่าสุด</label>
+    <div class="meta" id="meta">—</div>
+    <pre id="out">ยังไม่มีผลลัพธ์ กด "รีเฟรชผล" หรือรันคำสั่งใหม่</pre>
+  </div>
+
+  <div class="card">
+    <label>ประวัติ (branch term-state, 60 รายการล่าสุด)</label>
+    <div class="hist" id="hist">—</div>
+  </div>
+</main>
+
+<script>
+const OWNER="appleid7899067-netizen", REPO="-", WF="WEBTERM.yml";
+const API="https://api.github.com";
+const $=id=>document.getElementById(id);
+const load=()=>{ $("token").value=localStorage.getItem("gh_token")||""; };
+const save=()=>{ localStorage.setItem("gh_token",$("token").value.trim()); };
+load();
+$("token").addEventListener("change",save);
+
+function setState(text, cls){ const e=$("state"); e.textContent=text; e.className="badge "+(cls||""); }
+
+async function dispatch(){
+  const token=$("token").value.trim();
+  if(!token){ alert("ใส่ GitHub token ก่อนครับ"); return; }
+  save();
+  const body={ref:"main",inputs:{
+    command:$("cmd").value.trim()||"echo hi",
+    workdir:$("wd").value.trim()||".",
+    install:$("install").value,
+    node_version:$("node").value
+  }};
+  $("run").disabled=true; setState("dispatching…","warn");
+  try{
+    const r=await fetch(`${API}/repos/${OWNER}/${REPO}/actions/workflows/${WF}/dispatches`,{
+      method:"POST",
+      headers:{"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"},
+      body:JSON.stringify(body)
+    });
+    if(r.status===204){ setState("queued","on"); setTimeout(poll,4000); }
+    else { setState("error "+r.status,"err"); $("out").textContent="dispatch failed: "+r.status+"\n"+(await r.text()); }
+  }catch(e){ setState("network err","err"); $("out").textContent=String(e); }
+  finally{ $("run").disabled=false; }
+}
+
+let timer=null;
+async function poll(){
+  clearTimeout(timer);
+  setState("running…","warn");
+  try{
+    const r=await fetch(`${API}/repos/${OWNER}/${REPO}/actions/workflows/${WF}/runs?per_page=1`,{headers:{"Accept":"application/vnd.github+json"}});
+    const j=await r.json();
+    const run=j.workflow_runs&&j.workflow_runs[0];
+    if(!run){ setState("no runs","err"); return; }
+    if(run.status!=="completed"){ timer=setTimeout(poll,5000); return; }
+    setState(run.conclusion,(run.conclusion==="success"?"on":"err"));
+    await loadLatest();
+  }catch(e){ setState("err","err"); }
+}
+
+async function loadLatest(){
+  const t=Date.now();
+  const r=await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/term-state/log.json?t=${t}`);
+  if(!r.ok){ $("out").textContent="ยังไม่มีผลลัพธ์"; return; }
+  const data=await r.json();
+  render(data);
+}
+
+function render(data){
+  if(!Array.isArray(data)||!data.length){ return; }
+  const d=data[0];
+  $("meta").innerHTML=`<span>exit <b class="${d.exit==="0"?"ok":"err"}">${d.exit}</b></span>`
+    +`<span>${d.at}</span><span>workdir: ${d.workdir}</span>`
+    +`<span><a href="${d.url}" target="_blank" rel="noreferrer">open run ↗</a></span>`;
+  $("out").textContent=d.output||"(ไม่มี output)";
+  $("hist").innerHTML="";
+  data.forEach((e,i)=>{
+    const b=document.createElement("button");
+    b.textContent=`[${e.exit==="0"?"✓":"✗"}] ${e.at} · ${e.cmd.slice(0,90)}`;
+    b.onclick=()=>{ $("meta").innerHTML=`<span>exit <b class="${e.exit==="0"?"ok":"err"}">${e.exit}</b></span><span>${e.at}</span><span>workdir: ${e.workdir}</span><span><a href="${e.url}" target="_blank" rel="noreferrer">open run ↗</a></span>`; $("out").textContent=e.output||"(ไม่มี output)"; };
+    $("hist").appendChild(b);
+  });
+}
+
+$("run").onclick=dispatch;
+$("refresh").onclick=()=>{loadLatest().catch(()=>{});};
+loadLatest().catch(()=>{});
+</script>
+</body>
+</html>
